@@ -125,7 +125,7 @@ public class Configuration : IPluginConfiguration
     public string? ChosenStyle;
 
     // Material (Rotation Solver Reborn style) look with the Kensro Void palette
-    public bool MaterialLook = true;
+    public bool MaterialLook;
 
     public ConfigKeyBind? ChatTabForward;
     public ConfigKeyBind? ChatTabBackward;
