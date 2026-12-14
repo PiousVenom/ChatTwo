@@ -246,6 +246,72 @@ public static class VoidTheme
     }
 
     /// <summary>
+    /// Size of a <see cref="Chip"/> with this label.
+    /// </summary>
+    public static Vector2 ChipSize(string label, int badge = 0)
+    {
+        var scale = Scale;
+        var visible = label;
+        var hidden = visible.IndexOf("##", StringComparison.Ordinal);
+        if (hidden >= 0)
+            visible = visible[..hidden];
+
+        var width = ImGui.CalcTextSize(visible).X + 24f * scale;
+        if (badge > 0)
+            width += ImGui.CalcTextSize(badge > 99 ? "99+" : badge.ToString()).X + 18f * scale;
+
+        return new Vector2(width, ImGui.GetTextLineHeight() + 10f * scale);
+    }
+
+    /// <summary>
+    /// A pill shaped tab for a horizontal tab strip. Selected: purple fill with a cyan underline.
+    /// Returns true when clicked.
+    /// </summary>
+    public static bool Chip(string id, string label, bool selected, int badge = 0)
+    {
+        var scale = Scale;
+        var size = ChipSize(label, badge);
+        var start = ImGui.GetCursorScreenPos();
+        var clicked = ImGui.InvisibleButton(id, size);
+        var hovered = ImGui.IsItemHovered();
+        var held = ImGui.IsItemActive();
+        var end = start + size;
+        var drawList = ImGui.GetWindowDrawList();
+
+        Vector4 fill;
+        if (selected)
+            fill = Alpha(PrimaryContainer, 0.95f);
+        else if (held)
+            fill = Layer(SurfaceHigh, Lavender, 0.24f);
+        else if (hovered)
+            fill = Layer(SurfaceHigh, Lavender, 0.12f);
+        else
+            fill = Alpha(SurfaceHigh, 0.80f);
+
+        drawList.AddRectFilled(start, end, ImGui.GetColorU32(fill), Pill);
+        if (selected)
+        {
+            var inset = size.Y * 0.5f;
+            drawList.AddRectFilled(new Vector2(start.X + inset, end.Y - 3f * scale), new Vector2(end.X - inset, end.Y - 1f * scale), ImGui.GetColorU32(Accent), Pill);
+        }
+
+        var textPos = new Vector2(start.X + 12f * scale, start.Y + (size.Y - ImGui.GetTextLineHeight()) / 2f);
+        drawList.AddText(textPos, ImGui.GetColorU32(selected ? Text : Alpha(Text, 0.80f)), label);
+
+        if (badge > 0)
+        {
+            var badgeText = badge > 99 ? "99+" : badge.ToString();
+            var badgeSize = ImGui.CalcTextSize(badgeText);
+            var badgePad = new Vector2(6f, 0f) * scale;
+            var badgeMin = new Vector2(end.X - 8f * scale - badgeSize.X - badgePad.X * 2, start.Y + (size.Y - badgeSize.Y) / 2f);
+            drawList.AddRectFilled(badgeMin, badgeMin + badgeSize + badgePad * 2, ImGui.GetColorU32(Accent), Pill);
+            drawList.AddText(badgeMin + badgePad, ImGui.GetColorU32(OnAccent), badgeText);
+        }
+
+        return clicked;
+    }
+
+    /// <summary>
     /// A navigation entry for a sidebar: icon + label, rounded highlight when selected,
     /// a small cyan marker on the left, and an optional unread badge on the right.
     /// Returns true when clicked.

@@ -389,6 +389,8 @@ public partial class ChatLog : Window, IChatWindow
 
         if (Plugin.Config.SidebarTabView)
             DrawTabSidebar();
+        else if (Plugin.Config.MaterialLook)
+            DrawTabPills();
         else
             DrawTabBar();
 
@@ -882,6 +884,66 @@ public partial class ChatLog : Window, IChatWindow
             tab.Unread = 0;
             DrawMessageLog(tab, InputHandler.PayloadHandler, GetRemainingHeightForMessageLog(true), hasTabSwitched);
         }
+
+        Plugin.WantedTab = null;
+    }
+
+    /// <summary>
+    /// Material look version of the top tab bar: a wrapping row of pill tabs.
+    /// </summary>
+    private void DrawTabPills()
+    {
+        var tabs = Plugin.Config.Tabs;
+        var selected = Plugin.WantedTab ?? Plugin.LastTab;
+        if (selected < 0 || selected >= tabs.Count || tabs[selected].PopOut)
+            selected = tabs.FindIndex(t => !t.PopOut);
+
+        if (selected < 0)
+        {
+            Plugin.WantedTab = null;
+            return;
+        }
+
+        var scale = ImGuiHelpers.GlobalScale;
+        var gap = 4f * scale;
+        var right = ImGui.GetCursorScreenPos().X + ImGui.GetContentRegionAvail().X;
+
+        using (ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, new Vector2(gap, gap)))
+        {
+            var first = true;
+            for (var tabI = 0; tabI < tabs.Count; tabI++)
+            {
+                var tab = tabs[tabI];
+                if (tab.PopOut)
+                    continue;
+
+                var unread = tabI == selected || tab.UnreadMode == UnreadMode.None ? 0 : (int) tab.Unread;
+                if (!first)
+                {
+                    ImGui.SameLine();
+                    if (ImGui.GetCursorScreenPos().X + VoidTheme.ChipSize(tab.Name, unread).X > right)
+                        ImGui.NewLine();
+                }
+
+                first = false;
+                if (VoidTheme.Chip($"###log-tab-{tabI}", tab.Name, tabI == selected, unread))
+                    selected = tabI;
+
+                DrawTabContextMenu(tab, tabI);
+            }
+        }
+
+        ImGui.Dummy(new Vector2(0, 2f * scale));
+
+        var previousTab = Plugin.CurrentTab;
+        var current = tabs[selected];
+        var hasTabSwitched = Plugin.LastTab != selected;
+        Plugin.LastTab = selected;
+        if (hasTabSwitched)
+            TabSwitched(current, previousTab);
+
+        current.Unread = 0;
+        DrawMessageLog(current, InputHandler.PayloadHandler, GetRemainingHeightForMessageLog(true), hasTabSwitched);
 
         Plugin.WantedTab = null;
     }
