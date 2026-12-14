@@ -21,22 +21,23 @@ public static class VoidTheme
         Plugin = plugin;
     }
 
-    // Palette (sRGB).
-    public static readonly Vector4 Background = Rgb(0x100C18);
-    public static readonly Vector4 SurfaceLow = Rgb(0x150F20);
-    public static readonly Vector4 Surface = Rgb(0x1A1228);
-    public static readonly Vector4 SurfaceHigh = Rgb(0x281A42);
-    public static readonly Vector4 SurfaceHighest = Rgb(0x34225A);
-    public static readonly Vector4 OutlineVariant = Rgb(0x3C2860);
-    public static readonly Vector4 Outline = Rgb(0x5C2AB2);
-    public static readonly Vector4 Primary = Rgb(0x9E50FF);
-    public static readonly Vector4 PrimaryContainer = Rgb(0x46248A);
-    public static readonly Vector4 OnPrimary = Rgb(0x140826);
-    public static readonly Vector4 Lavender = Rgb(0xB38CFF);
-    public static readonly Vector4 Accent = Rgb(0x40E4FF);
-    public static readonly Vector4 OnAccent = Rgb(0x04222A);
-    public static readonly Vector4 Text = Rgb(0xE8E4F6);
-    public static readonly Vector4 TextMuted = Rgb(0x82789B);
+    // Role colours. Start as the Kensro Void palette; Push() sets them per frame,
+    // either to the Void palette or derived from the current Dalamud/ImGui style.
+    public static Vector4 Background { get; private set; } = Rgb(0x100C18);
+    public static Vector4 SurfaceLow { get; private set; } = Rgb(0x150F20);
+    public static Vector4 Surface { get; private set; } = Rgb(0x1A1228);
+    public static Vector4 SurfaceHigh { get; private set; } = Rgb(0x281A42);
+    public static Vector4 SurfaceHighest { get; private set; } = Rgb(0x34225A);
+    public static Vector4 OutlineVariant { get; private set; } = Rgb(0x3C2860);
+    public static Vector4 Outline { get; private set; } = Rgb(0x5C2AB2);
+    public static Vector4 Primary { get; private set; } = Rgb(0x9E50FF);
+    public static Vector4 PrimaryContainer { get; private set; } = Rgb(0x46248A);
+    public static Vector4 OnPrimary { get; private set; } = Rgb(0x140826);
+    public static Vector4 Lavender { get; private set; } = Rgb(0xB38CFF);
+    public static Vector4 Accent { get; private set; } = Rgb(0x40E4FF);
+    public static Vector4 OnAccent { get; private set; } = Rgb(0x04222A);
+    public static Vector4 Text { get; private set; } = Rgb(0xE8E4F6);
+    public static Vector4 TextMuted { get; private set; } = Rgb(0x82789B);
 
     public static readonly Vector4 InfoContainer = Rgb(0x0E3346);
     public static readonly Vector4 OnInfoContainer = Rgb(0xBFEFFF);
@@ -63,10 +64,74 @@ public static class VoidTheme
         return Vector4.Lerp(container, content, amount) with { W = container.W };
     }
 
+    private static void UseVoidPalette()
+    {
+        Background = Rgb(0x100C18);
+        SurfaceLow = Rgb(0x150F20);
+        Surface = Rgb(0x1A1228);
+        SurfaceHigh = Rgb(0x281A42);
+        SurfaceHighest = Rgb(0x34225A);
+        OutlineVariant = Rgb(0x3C2860);
+        Outline = Rgb(0x5C2AB2);
+        Primary = Rgb(0x9E50FF);
+        PrimaryContainer = Rgb(0x46248A);
+        OnPrimary = Rgb(0x140826);
+        Lavender = Rgb(0xB38CFF);
+        Accent = Rgb(0x40E4FF);
+        OnAccent = Rgb(0x04222A);
+        Text = Rgb(0xE8E4F6);
+        TextMuted = Rgb(0x82789B);
+    }
+
     /// <summary>
-    /// Pushes the full theme. Every call must be matched by a <see cref="Pop"/> with the returned scope.
+    /// Derives the role colours from the colours currently in effect (Dalamud's style,
+    /// or a style chosen with Override Style), so the Material shapes keep those colours.
     /// </summary>
-    public static Scope Push()
+    private static Vector4 Col(ImGuiCol idx) => ImGui.GetStyle().Colors[(int) idx];
+
+    private static void UseStylePalette()
+    {
+        var bg = Col(ImGuiCol.WindowBg) with { W = 1f };
+        var text = Col(ImGuiCol.Text) with { W = 1f };
+
+        Vector4 Over(Vector4 colour) => Vector4.Lerp(bg, colour, Math.Clamp(colour.W, 0f, 1f)) with { W = 1f };
+        Vector4 Mix(Vector4 a, Vector4 b, float t) => Vector4.Lerp(a, b, t) with { W = 1f };
+
+        Background = bg;
+        SurfaceLow = Mix(bg, text, 0.03f);
+        Surface = Mix(bg, text, 0.06f);
+        SurfaceHigh = Over(Col(ImGuiCol.FrameBg));
+        SurfaceHighest = Over(Col(ImGuiCol.FrameBgHovered));
+        OutlineVariant = Over(Col(ImGuiCol.Border));
+        Outline = Col(ImGuiCol.Border) with { W = 1f };
+        PrimaryContainer = Over(Col(ImGuiCol.TabActive));
+        Primary = Mix(PrimaryContainer, text, 0.25f);
+        Lavender = Mix(PrimaryContainer, text, 0.50f);
+        OnPrimary = bg;
+        Accent = Col(ImGuiCol.CheckMark) with { W = 1f };
+        OnAccent = bg;
+        Text = text;
+        TextMuted = Col(ImGuiCol.TextDisabled) with { W = 1f };
+    }
+
+    /// <summary>
+    /// Pushes the Material look. With <paramref name="voidPalette"/> the Kensro Void colours are pushed too;
+    /// without it only the shapes change and the current colours are kept.
+    /// Every call must be matched by a <see cref="Pop"/> with the returned scope.
+    /// </summary>
+    public static Scope Push(bool voidPalette)
+    {
+        if (voidPalette)
+            UseVoidPalette();
+        else
+            UseStylePalette();
+
+        var colours = voidPalette ? PushVoidColours() : 0;
+        var vars = PushShapes();
+        return new Scope(colours, vars);
+    }
+
+    private static int PushVoidColours()
     {
         var colours = 0;
         void C(ImGuiCol target, Vector4 value)
@@ -144,6 +209,11 @@ public static class VoidTheme
         C(ImGuiCol.NavWindowingDimBg, Alpha(Rgb(0x0A0612), 0.40f));
         C(ImGuiCol.ModalWindowDimBg, Alpha(Rgb(0x0A0612), 0.55f));
 
+        return colours;
+    }
+
+    private static int PushShapes()
+    {
         var vars = 0;
         void V(ImGuiStyleVar target, Vector2 value)
         {
@@ -179,7 +249,7 @@ public static class VoidTheme
         F(ImGuiStyleVar.GrabRounding, Pill);
         F(ImGuiStyleVar.TabRounding, 8f * Scale);
 
-        return new Scope(colours, vars);
+        return vars;
     }
 
     public static void Pop(Scope scope)

@@ -83,16 +83,18 @@ public class Popout : Window, IChatWindow
 
     public override void PreDraw()
     {
-        if (Plugin.Config.MaterialLook)
-        {
-            ThemeScope = VoidTheme.Push();
-        }
-        else if (Plugin.Config is { OverrideStyle: true, ChosenStyle: not null })
+        // The Void palette replaces any style override; otherwise the override supplies the colours
+        // and the Material look (if on) only changes the shapes on top of it.
+        var voidPalette = Plugin.Config is { MaterialLook: true, VoidPalette: true };
+        if (!voidPalette && Plugin.Config is { OverrideStyle: true, ChosenStyle: not null })
         {
             var style = StyleModel.GetConfiguredStyles()?.FirstOrDefault(style => style.Name == Plugin.Config.ChosenStyle);
             style?.Push();
             PushedStyleModel = style != null;
         }
+
+        if (Plugin.Config.MaterialLook)
+            ThemeScope = VoidTheme.Push(voidPalette);
 
         Flags = ImGuiWindowFlags.None;
         if (!Plugin.Config.ShowPopOutTitleBar)
@@ -186,7 +188,8 @@ public class Popout : Window, IChatWindow
             VoidTheme.Pop(ThemeScope);
             ThemeScope = VoidTheme.Scope.None;
         }
-        else if (PushedStyleModel)
+
+        if (PushedStyleModel)
         {
             StyleModel.GetConfiguredStyles()?.FirstOrDefault(style => style.Name == Plugin.Config.ChosenStyle)?.Pop();
             PushedStyleModel = false;

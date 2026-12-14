@@ -66,12 +66,19 @@ public sealed class ChatLogConfig : ISettingsTab
             ImGuiUtil.OptionCheckbox(ref Mutable.ShowPopOutTitleBar, Language.Options_ShowPopOutTitleBar_Name);
             ImGui.Spacing();
 
-            ImGuiUtil.OptionCheckbox(ref Mutable.MaterialLook, "Material look (Kensro Void)", "Rounded cards, pill buttons, a sidebar with icons and the purple/cyan Void palette, in the style of Rotation Solver Reborn. Applies to the chat log, pop-outs and this settings window.");
+            ImGuiUtil.OptionCheckbox(ref Mutable.MaterialLook, "Material look", "Rounded cards, pill buttons and tabs, and a sidebar with icons, in the style of Rotation Solver Reborn. Applies to the chat log, pop-outs and this settings window. Keeps your current colours.");
             ImGui.Spacing();
 
-            if (Mutable.MaterialLook && Mutable.OverrideStyle)
+            using (ImRaii.Disabled(!Mutable.MaterialLook))
+            using (ImRaii.PushIndent())
             {
-                ChatTwo.Ui.Theme.VoidTheme.Banner("The Material look is on, so the style override below is ignored.", ChatTwo.Ui.Theme.VoidTheme.BannerKind.Warning);
+                ImGuiUtil.OptionCheckbox(ref Mutable.VoidPalette, "Kensro Void colours", "Purple and cyan on near-black, instead of your Dalamud colours.");
+            }
+            ImGui.Spacing();
+
+            if (Mutable is { MaterialLook: true, VoidPalette: true, OverrideStyle: true })
+            {
+                ChatTwo.Ui.Theme.VoidTheme.Banner("Kensro Void colours are on, so the style override below is ignored.", ChatTwo.Ui.Theme.VoidTheme.BannerKind.Warning);
                 ImGui.Spacing();
             }
 

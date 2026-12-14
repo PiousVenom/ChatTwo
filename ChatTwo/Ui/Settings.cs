@@ -98,7 +98,7 @@ public sealed class SettingsWindow : Window
     public override void PreDraw()
     {
         if (Plugin.Config.MaterialLook)
-            ThemeScope = VoidTheme.Push();
+            ThemeScope = VoidTheme.Push(Plugin.Config.VoidPalette);
     }
 
     public override void PostDraw()
