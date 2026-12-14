@@ -3,6 +3,7 @@ using ChatTwo.Code;
 using ChatTwo.GameFunctions.Types;
 using ChatTwo.Resources;
 using ChatTwo.Ui.Handler;
+using ChatTwo.Ui.Theme;
 using ChatTwo.Util;
 using Dalamud.Interface.Style;
 using Dalamud.Interface.Utility.Raii;
@@ -29,6 +30,9 @@ public class Popout : Window, IChatWindow
     public Vector2 LastWindowPos { get; set; } = Vector2.Zero;
     public Vector2 LastWindowSize { get; set; } = Vector2.Zero;
     public HideState CurrentHideState { get; set; } = HideState.None;
+
+    private VoidTheme.Scope ThemeScope = VoidTheme.Scope.None;
+    private bool PushedStyleModel;
 
     public Popout(Plugin plugin, Tab tab, int idx) : base($"{tab.Name}##popout")
     {
@@ -79,8 +83,16 @@ public class Popout : Window, IChatWindow
 
     public override void PreDraw()
     {
-        if (Plugin.Config is { OverrideStyle: true, ChosenStyle: not null })
-            StyleModel.GetConfiguredStyles()?.FirstOrDefault(style => style.Name == Plugin.Config.ChosenStyle)?.Push();
+        if (Plugin.Config.MaterialLook)
+        {
+            ThemeScope = VoidTheme.Push();
+        }
+        else if (Plugin.Config is { OverrideStyle: true, ChosenStyle: not null })
+        {
+            var style = StyleModel.GetConfiguredStyles()?.FirstOrDefault(style => style.Name == Plugin.Config.ChosenStyle);
+            style?.Push();
+            PushedStyleModel = style != null;
+        }
 
         Flags = ImGuiWindowFlags.None;
         if (!Plugin.Config.ShowPopOutTitleBar)
@@ -109,10 +121,18 @@ public class Popout : Window, IChatWindow
         if (ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows))
             LastActivityTime = FrameTime;
 
+        var material = Plugin.Config.MaterialLook;
         if (!Plugin.Config.ShowPopOutTitleBar)
         {
-            ImGui.TextUnformatted(Tab.Name);
-            ImGui.Separator();
+            if (material)
+            {
+                VoidTheme.PageHeader(Tab.Name);
+            }
+            else
+            {
+                ImGui.TextUnformatted(Tab.Name);
+                ImGui.Separator();
+            }
         }
 
         var remainingHeight = Tab.SupportsInput
@@ -131,7 +151,10 @@ public class Popout : Window, IChatWindow
         using (ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, Vector2.Zero))
             Plugin.ChatLog.DrawChannelName(Tab);
 
-        if (ImGuiUtil.IconButton(FontAwesomeIcon.Comment) && Tab.Channel is null)
+        var channelClicked = material
+            ? VoidTheme.IconPill(FontAwesomeIcon.Comment, $"popout-channel-{Idx}", true)
+            : ImGuiUtil.IconButton(FontAwesomeIcon.Comment);
+        if (channelClicked && Tab.Channel is null)
             ImGui.OpenPopup(ChatChannelPicker);
 
         if (Tab.Channel is not null && ImGui.IsItemHovered())
@@ -150,15 +173,24 @@ public class Popout : Window, IChatWindow
         ImGui.SameLine();
 
         var tellSpecial = false;
-        InputHandler.DrawInputArea(Tab, ImGui.GetContentRegionAvail().X, ref tellSpecial);
+        using (ImRaii.PushStyle(ImGuiStyleVar.FrameRounding, VoidTheme.Pill, material))
+            InputHandler.DrawInputArea(Tab, ImGui.GetContentRegionAvail().X, ref tellSpecial);
     }
 
     public override void PostDraw()
     {
         Plugin.ChatLog.PopOutDocked[Idx] = ImGui.IsWindowDocked();
 
-        if (Plugin.Config is { OverrideStyle: true, ChosenStyle: not null })
+        if (ThemeScope != VoidTheme.Scope.None)
+        {
+            VoidTheme.Pop(ThemeScope);
+            ThemeScope = VoidTheme.Scope.None;
+        }
+        else if (PushedStyleModel)
+        {
             StyleModel.GetConfiguredStyles()?.FirstOrDefault(style => style.Name == Plugin.Config.ChosenStyle)?.Pop();
+            PushedStyleModel = false;
+        }
     }
 
     public override void OnClose()

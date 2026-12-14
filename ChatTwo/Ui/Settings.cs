@@ -1,7 +1,10 @@
 using System.Numerics;
 using ChatTwo.Resources;
 using ChatTwo.Ui.SettingsTabs;
+using ChatTwo.Ui.Theme;
 using ChatTwo.Util;
+using Dalamud.Interface;
+using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using Dalamud.Interface.Windowing;
 using Dalamud.Utility;
@@ -16,6 +19,25 @@ public sealed class SettingsWindow : Window
     private Configuration Mutable { get; }
     private List<ISettingsTab> Tabs { get; }
     private int CurrentTab;
+
+    private VoidTheme.Scope ThemeScope = VoidTheme.Scope.None;
+
+    // Sidebar icons for the Material look, in the same order as Tabs.
+    private static readonly FontAwesomeIcon[] TabIcons =
+    [
+        FontAwesomeIcon.Desktop,     // Display
+        FontAwesomeIcon.Comments,    // Chat log
+        FontAwesomeIcon.Smile,       // Emotes
+        FontAwesomeIcon.Eye,         // Preview
+        FontAwesomeIcon.Font,        // Fonts
+        FontAwesomeIcon.Palette,     // Chat colours
+        FontAwesomeIcon.Columns,     // Tabs
+        FontAwesomeIcon.Database,    // Database
+        FontAwesomeIcon.Globe,       // Web interface
+        FontAwesomeIcon.Cogs,        // Miscellaneous
+        FontAwesomeIcon.History,     // Changelog
+        FontAwesomeIcon.InfoCircle,  // About
+    ];
 
     public SettingsWindow(Plugin plugin) : base($"{Language.Settings_Title.Format(Plugin.PluginName)}###chat2-settings")
     {
@@ -73,10 +95,37 @@ public sealed class SettingsWindow : Window
         Mutable.UpdateFrom(Plugin.Config, false);
     }
 
+    public override void PreDraw()
+    {
+        if (Plugin.Config.MaterialLook)
+            ThemeScope = VoidTheme.Push();
+    }
+
+    public override void PostDraw()
+    {
+        if (ThemeScope == VoidTheme.Scope.None)
+            return;
+
+        VoidTheme.Pop(ThemeScope);
+        ThemeScope = VoidTheme.Scope.None;
+    }
+
+    private static string DisplayName(string tabName)
+    {
+        var idx = tabName.IndexOf("###", StringComparison.Ordinal);
+        return idx < 0 ? tabName : tabName[..idx];
+    }
+
     public override void Draw()
     {
         if (ImGui.IsWindowAppearing())
             Initialise();
+
+        if (Plugin.Config.MaterialLook)
+        {
+            DrawMaterial();
+            return;
+        }
 
         using (var table = ImRaii.Table("##chat2-settings-table", 2))
         {
@@ -146,9 +195,12 @@ public sealed class SettingsWindow : Window
                 Dalamud.Utility.Util.OpenLink("https://ko-fi.com/lojewalo");
         }
 
-        if (!save)
-            return;
+        if (save)
+            Save();
+    }
 
+    private void Save()
+    {
         // calculate all conditions before updating config
         var hideChanged = !Mutable.HideChat && Mutable.HideChat != Plugin.Config.HideChat;
         var languageChanged = Mutable.LanguageOverride != Plugin.Config.LanguageOverride;
@@ -181,5 +233,92 @@ public sealed class SettingsWindow : Window
             Task.Run(EmoteCache.LoadData);
 
         Initialise();
+    }
+
+    private void DrawMaterial()
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var style = ImGui.GetStyle();
+        var footerHeight = ImGui.GetTextLineHeight() + 12f * scale + style.ItemSpacing.Y * 2 + 4f * scale;
+        var bodyTop = ImGui.GetCursorPosY();
+        var bodyHeight = ImGui.GetContentRegionAvail().Y - footerHeight;
+        var changed = false;
+
+        using (var table = ImRaii.Table("##chat2-settings-material", 2))
+        {
+            if (table.Success)
+            {
+                ImGui.TableSetupColumn("nav", ImGuiTableColumnFlags.WidthFixed, 168f * scale);
+                ImGui.TableSetupColumn("page", ImGuiTableColumnFlags.WidthStretch);
+                ImGui.TableNextColumn();
+
+                using (ImRaii.PushColor(ImGuiCol.ChildBg, VoidTheme.Alpha(VoidTheme.SurfaceLow, 0.90f)))
+                using (ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, new Vector2(8f, 10f) * scale))
+                using (ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, new Vector2(0f, 2f) * scale))
+                using (var nav = ImRaii.Child("##chat2-settings-nav", new Vector2(-1, bodyHeight), true))
+                {
+                    if (nav.Success)
+                    {
+                        VoidTheme.PageHeader(Plugin.PluginName, $"v{Plugin.Interface.Manifest.AssemblyVersion}");
+                        ImGui.Separator();
+                        ImGui.Spacing();
+
+                        for (var i = 0; i < Tabs.Count; i++)
+                        {
+                            var icon = i < TabIcons.Length ? TabIcons[i] : FontAwesomeIcon.Cog;
+                            if (!VoidTheme.NavItem($"##settings-nav-{i}", DisplayName(Tabs[i].Name), icon, CurrentTab == i))
+                                continue;
+
+                            CurrentTab = i;
+                            changed = true;
+                        }
+                    }
+                }
+
+                ImGui.TableNextColumn();
+
+                var pageName = DisplayName(Tabs[CurrentTab].Name);
+                VoidTheme.PageHeader(pageName, Plugin.PluginName + " / " + pageName);
+
+                var cardHeight = bodyHeight - (ImGui.GetCursorPosY() - bodyTop);
+                using (ImRaii.PushColor(ImGuiCol.ChildBg, VoidTheme.Alpha(VoidTheme.Surface, 0.85f)))
+                using (ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, new Vector2(14f, 12f) * scale))
+                using (var page = ImRaii.Child("##chat2-settings", new Vector2(-1, Math.Max(cardHeight, 50f * scale)), true))
+                {
+                    if (page.Success)
+                        Tabs[CurrentTab].Draw(changed);
+                }
+            }
+        }
+
+        ImGui.Spacing();
+
+        var save = VoidTheme.PillButton(Language.Settings_SaveAndClose, VoidTheme.ButtonKind.Filled);
+        if (save)
+            IsOpen = false;
+
+        ImGui.SameLine();
+        save |= VoidTheme.PillButton(Language.Settings_Save);
+
+        ImGui.SameLine();
+        if (VoidTheme.PillButton(Language.Settings_Discard, VoidTheme.ButtonKind.Outlined))
+            IsOpen = false;
+
+        const string buttonLabel = "Anna's Ko-fi";
+        const string buttonLabel2 = "Infi's Ko-fi";
+        var pad = 14f * scale * 2;
+        var width = ImGui.CalcTextSize(buttonLabel).X + ImGui.CalcTextSize(buttonLabel2).X + pad * 2 + style.ItemSpacing.X;
+        ImGui.SameLine(ImGui.GetContentRegionAvail().X - width);
+
+        if (VoidTheme.PillButton(buttonLabel2, VoidTheme.ButtonKind.Outlined))
+            Dalamud.Utility.Util.OpenLink("https://ko-fi.com/infiii");
+
+        ImGui.SameLine();
+
+        if (VoidTheme.PillButton(buttonLabel, VoidTheme.ButtonKind.Outlined))
+            Dalamud.Utility.Util.OpenLink("https://ko-fi.com/lojewalo");
+
+        if (save)
+            Save();
     }
 }

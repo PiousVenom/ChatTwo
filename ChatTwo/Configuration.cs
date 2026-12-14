@@ -124,6 +124,9 @@ public class Configuration : IPluginConfiguration
     public bool OverrideStyle;
     public string? ChosenStyle;
 
+    // Material (Rotation Solver Reborn style) look with the Kensro Void palette
+    public bool MaterialLook;
+
     public ConfigKeyBind? ChatTabForward;
     public ConfigKeyBind? ChatTabBackward;
 
@@ -201,6 +204,7 @@ public class Configuration : IPluginConfiguration
         Tabs = other.Tabs.Select(t => t.Clone()).ToList();
         OverrideStyle = other.OverrideStyle;
         ChosenStyle = other.ChosenStyle;
+        MaterialLook = other.MaterialLook;
         ChatTabForward = other.ChatTabForward;
         ChatTabBackward = other.ChatTabBackward;
         WebinterfaceEnabled = other.WebinterfaceEnabled;

@@ -66,6 +66,15 @@ public sealed class ChatLogConfig : ISettingsTab
             ImGuiUtil.OptionCheckbox(ref Mutable.ShowPopOutTitleBar, Language.Options_ShowPopOutTitleBar_Name);
             ImGui.Spacing();
 
+            ImGuiUtil.OptionCheckbox(ref Mutable.MaterialLook, "Material look (Kensro Void)", "Rounded cards, pill buttons, a sidebar with icons and the purple/cyan Void palette, in the style of Rotation Solver Reborn. Applies to the chat log, pop-outs and this settings window.");
+            ImGui.Spacing();
+
+            if (Mutable.MaterialLook && Mutable.OverrideStyle)
+            {
+                ChatTwo.Ui.Theme.VoidTheme.Banner("The Material look is on, so the style override below is ignored.", ChatTwo.Ui.Theme.VoidTheme.BannerKind.Warning);
+                ImGui.Spacing();
+            }
+
             ImGuiUtil.OptionCheckbox(ref Mutable.OverrideStyle, Language.Options_OverrideStyle_Name, Language.Options_OverrideStyle_Name_Desc);
             ImGui.Spacing();
 

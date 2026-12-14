@@ -98,6 +98,7 @@ public sealed class Plugin : IDalamudPlugin
 
             LanguageChanged(Interface.UiLanguage);
             ImGuiUtil.Initialize(this);
+            Ui.Theme.VoidTheme.Initialize(this);
 
             FileDialogManager = new FileDialogManager();
 

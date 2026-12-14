@@ -6,6 +6,7 @@ using ChatTwo.GameFunctions;
 using ChatTwo.GameFunctions.Types;
 using ChatTwo.Resources;
 using ChatTwo.Ui.Handler;
+using ChatTwo.Ui.Theme;
 using ChatTwo.Util;
 using Dalamud.Game.Addon.Lifecycle;
 using Dalamud.Game.Text.SeStringHandling;
@@ -37,6 +38,9 @@ public partial class ChatLog : Window, IChatWindow
     private bool WasDocked;
 
     private bool DrewThisFrame;
+
+    private VoidTheme.Scope ThemeScope = VoidTheme.Scope.None;
+    private bool PushedStyleModel;
 
     public bool IsHidden;
     public HideState CurrentHideState { get; set; } = HideState.None;
@@ -306,8 +310,16 @@ public partial class ChatLog : Window, IChatWindow
         if (Plugin.Config.KeepInputFocus &&  InputHandler.Activate)
             ImGui.SetWindowFocus(WindowName);
 
-        if (Plugin.Config is { OverrideStyle: true, ChosenStyle: not null })
-            StyleModel.GetConfiguredStyles()?.FirstOrDefault(style => style.Name == Plugin.Config.ChosenStyle)?.Push();
+        if (Plugin.Config.MaterialLook)
+        {
+            ThemeScope = VoidTheme.Push();
+        }
+        else if (Plugin.Config is { OverrideStyle: true, ChosenStyle: not null })
+        {
+            var style = StyleModel.GetConfiguredStyles()?.FirstOrDefault(style => style.Name == Plugin.Config.ChosenStyle);
+            style?.Push();
+            PushedStyleModel = style != null;
+        }
     }
 
     public override void PostDraw()
@@ -319,8 +331,16 @@ public partial class ChatLog : Window, IChatWindow
         if (Plugin.CurrentTab.InputDisabled)
             InputHandler.Activate = false;
 
-        if (Plugin.Config is { OverrideStyle: true, ChosenStyle: not null })
+        if (ThemeScope != VoidTheme.Scope.None)
+        {
+            VoidTheme.Pop(ThemeScope);
+            ThemeScope = VoidTheme.Scope.None;
+        }
+        else if (PushedStyleModel)
+        {
             StyleModel.GetConfiguredStyles()?.FirstOrDefault(style => style.Name == Plugin.Config.ChosenStyle)?.Pop();
+            PushedStyleModel = false;
+        }
     }
 
     public override void OnClose()
@@ -384,7 +404,11 @@ public partial class ChatLog : Window, IChatWindow
         using (ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, Vector2.Zero))
             DrawChannelName(activeTab, true);
 
-        if (ImGuiUtil.IconButton(FontAwesomeIcon.Comment) && activeTab.Channel is null)
+        var material = Plugin.Config.MaterialLook;
+        var channelClicked = material
+            ? VoidTheme.IconPill(FontAwesomeIcon.Comment, "chat2-channel", true)
+            : ImGuiUtil.IconButton(FontAwesomeIcon.Comment);
+        if (channelClicked && activeTab.Channel is null)
             ImGui.OpenPopup(ChatChannelPicker);
 
         if (activeTab.Channel is not null && ImGui.IsItemHovered())
@@ -406,17 +430,18 @@ public partial class ChatLog : Window, IChatWindow
         var showNovice = Plugin.Config.ShowNoviceNetwork && GameFunctions.GameFunctions.IsMentor();
         var buttonsRight = 1 + (showNovice ? 1 : 0) + (Plugin.Config.ShowHideButton ? 1 : 0);
         var inputWidth = ImGui.GetContentRegionAvail().X - buttonWidth * buttonsRight - ImGui.GetStyle().ItemSpacing.X * buttonsRight;
-        InputHandler.DrawInputArea(activeTab, inputWidth, ref TellSpecial);
+        using (ImRaii.PushStyle(ImGuiStyleVar.FrameRounding, VoidTheme.Pill, material))
+            InputHandler.DrawInputArea(activeTab, inputWidth, ref TellSpecial);
 
         ImGui.SameLine();
 
-        if (ImGuiUtil.IconButton(FontAwesomeIcon.Cog))
+        if (material ? VoidTheme.IconPill(FontAwesomeIcon.Cog, "chat2-settings") : ImGuiUtil.IconButton(FontAwesomeIcon.Cog))
             Plugin.SettingsWindow.Toggle();
 
         if (Plugin.Config.ShowHideButton)
         {
             ImGui.SameLine();
-            if (ImGuiUtil.IconButton(FontAwesomeIcon.EyeSlash))
+            if (material ? VoidTheme.IconPill(FontAwesomeIcon.EyeSlash, "chat2-hide") : ImGuiUtil.IconButton(FontAwesomeIcon.EyeSlash))
                 UserHide();
         }
 
@@ -428,7 +453,7 @@ public partial class ChatLog : Window, IChatWindow
 
         ImGui.SameLine();
 
-        if (ImGuiUtil.IconButton(FontAwesomeIcon.Leaf))
+        if (material ? VoidTheme.IconPill(FontAwesomeIcon.Leaf, "chat2-novice") : ImGuiUtil.IconButton(FontAwesomeIcon.Leaf))
             GameFunctions.GameFunctions.ClickNoviceNetworkButton();
     }
 
@@ -597,7 +622,10 @@ public partial class ChatLog : Window, IChatWindow
 
     public void DrawMessageLog(Tab tab, PayloadHandler handler, float childHeight, bool switchedTab)
     {
-        using var child = ImRaii.Child("##chat2-messages", new Vector2(-1, childHeight));
+        var material = Plugin.Config.MaterialLook;
+        using var cardColour = ImRaii.PushColor(ImGuiCol.ChildBg, VoidTheme.Alpha(VoidTheme.SurfaceLow, 0.70f), material);
+        using var cardPadding = ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, new Vector2(10f, 8f) * ImGuiHelpers.GlobalScale, material);
+        using var child = ImRaii.Child("##chat2-messages", new Vector2(-1, childHeight), material);
         if (!child.Success)
             return;
 
@@ -861,7 +889,9 @@ public partial class ChatLog : Window, IChatWindow
     private void DrawTabSidebar()
     {
         var currentTab = -1;
-        using var tabTable = ImRaii.Table("tabs-table", 2, ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.Resizable);
+        var material = Plugin.Config.MaterialLook;
+        var tableFlags = ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.Resizable | (material ? ImGuiTableFlags.None : ImGuiTableFlags.BordersInnerV);
+        using var tabTable = ImRaii.Table("tabs-table", 2, tableFlags);
         if (!tabTable.Success)
             return;
 
@@ -872,7 +902,10 @@ public partial class ChatLog : Window, IChatWindow
 
         var hasTabSwitched = false;
         var childHeight = GetRemainingHeightForMessageLog(true);
-        using (var child = ImRaii.Child("##chat2-tab-sidebar", new Vector2(-1, childHeight)))
+        using (ImRaii.PushColor(ImGuiCol.ChildBg, VoidTheme.Alpha(VoidTheme.SurfaceLow, 0.85f), material))
+        using (ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, new Vector2(6f, 6f) * ImGuiHelpers.GlobalScale, material))
+        using (ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, new Vector2(0f, 2f) * ImGuiHelpers.GlobalScale, material))
+        using (var child = ImRaii.Child("##chat2-tab-sidebar", new Vector2(-1, childHeight), material))
         {
             if (child)
             {
@@ -883,8 +916,17 @@ public partial class ChatLog : Window, IChatWindow
                     if (tab.PopOut)
                         continue;
 
-                    var unread = tabI == Plugin.LastTab || tab.UnreadMode == UnreadMode.None || tab.Unread == 0 ? "" : $" ({tab.Unread})";
-                    var clicked = ImGui.Selectable($"{tab.Name}{unread}###log-tab-{tabI}", Plugin.LastTab == tabI || Plugin.WantedTab == tabI);
+                    bool clicked;
+                    if (material)
+                    {
+                        var unreadCount = tabI == Plugin.LastTab || tab.UnreadMode == UnreadMode.None ? 0 : (int) tab.Unread;
+                        clicked = VoidTheme.NavItem($"###log-tab-{tabI}", tab.Name, TabIcon(tab), Plugin.LastTab == tabI || Plugin.WantedTab == tabI, unreadCount);
+                    }
+                    else
+                    {
+                        var unread = tabI == Plugin.LastTab || tab.UnreadMode == UnreadMode.None || tab.Unread == 0 ? "" : $" ({tab.Unread})";
+                        clicked = ImGui.Selectable($"{tab.Name}{unread}###log-tab-{tabI}", Plugin.LastTab == tabI || Plugin.WantedTab == tabI);
+                    }
                     DrawTabContextMenu(tab, tabI);
 
                     if (!clicked && Plugin.WantedTab != tabI)
@@ -911,6 +953,35 @@ public partial class ChatLog : Window, IChatWindow
             DrawMessageLog(Plugin.Config.Tabs[currentTab], InputHandler.PayloadHandler, childHeight, hasTabSwitched);
 
         Plugin.WantedTab = null;
+    }
+
+    /// <summary>
+    /// Picks a sidebar icon from the tab's name, for the Material look.
+    /// </summary>
+    private static FontAwesomeIcon TabIcon(Tab tab)
+    {
+        var name = tab.Name.ToLowerInvariant();
+        if (name.Contains("party") || name.Contains("alliance"))
+            return FontAwesomeIcon.Users;
+        if (name.Contains("tell") || name.Contains("whisper") || name.Contains("dm"))
+            return FontAwesomeIcon.Envelope;
+        if (name.Contains("free company") || name.Contains("fc"))
+            return FontAwesomeIcon.Home;
+        if (name.Contains("linkshell") || name.Contains("ls") || name.Contains("cwl"))
+            return FontAwesomeIcon.Link;
+        if (name.Contains("battle") || name.Contains("combat"))
+            return FontAwesomeIcon.Fire;
+        if (name.Contains("system") || name.Contains("log") || name.Contains("echo"))
+            return FontAwesomeIcon.Terminal;
+        if (name.Contains("novice") || name.Contains("nn"))
+            return FontAwesomeIcon.Leaf;
+        if (name.Contains("shout") || name.Contains("yell"))
+            return FontAwesomeIcon.Bullhorn;
+        if (name.Contains("event") || name.Contains("loot"))
+            return FontAwesomeIcon.Star;
+        if (name.Contains("general") || name.Contains("say") || name.Contains("chat"))
+            return FontAwesomeIcon.Comments;
+        return FontAwesomeIcon.Hashtag;
     }
 
     private void DrawTabContextMenu(Tab tab, int i)
