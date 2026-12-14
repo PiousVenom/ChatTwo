@@ -68,6 +68,7 @@ public partial class ChatLog : Window, IChatWindow
 
         Plugin.Commands.Register("/clearlog2", "Clear the Chat 2 chat log").Execute += ClearLog;
         Plugin.Commands.Register("/chat2").Execute += ToggleChat;
+        Plugin.Interface.UiBuilder.OpenMainUi += OpenMainUi;
 
         Plugin.ClientState.Login += Login;
         Plugin.ClientState.Logout += Logout;
@@ -84,6 +85,7 @@ public partial class ChatLog : Window, IChatWindow
         Plugin.ClientState.Logout -= Logout;
         Plugin.ClientState.Login -= Login;
         Plugin.Commands.Register("/chat2").Execute -= ToggleChat;
+        Plugin.Interface.UiBuilder.OpenMainUi -= OpenMainUi;
         Plugin.Commands.Register("/clearlog2").Execute -= ClearLog;
     }
 
@@ -620,6 +622,17 @@ public partial class ChatLog : Window, IChatWindow
     public void UserHide()
     {
         CurrentHideState = HideState.User;
+    }
+
+    /// <summary>
+    /// Dalamud's "open main UI" (the plugin installer's Open button): shows the chat log if the user hid it.
+    /// </summary>
+    private void OpenMainUi()
+    {
+        if (CurrentHideState is HideState.User)
+            CurrentHideState = HideState.None;
+
+        IsOpen = true;
     }
 
     public void DrawMessageLog(Tab tab, PayloadHandler handler, float childHeight, bool switchedTab)
